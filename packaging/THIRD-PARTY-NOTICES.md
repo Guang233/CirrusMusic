@@ -15,6 +15,7 @@ Linux, next to `Cirrus.exe` on Windows or in `Cirrus.app/Contents/Frameworks` on
 | FFmpeg (bundled by Qt Multimedia) | 7.1 | LGPL-2.1-or-later (`licenses/LGPL-2.1-or-later.txt`) | Audio output backend of Qt Multimedia |
 | FFmpeg | 9.0 | LGPL-2.1-or-later (`licenses/LGPL-2.1-or-later.txt`) | Audio decoding (MP3, FLAC) |
 | QtKeychain | 0.17 | BSD-3-Clause (below) | Storing the sign-in in the system keyring |
+| fcitx5-qt (Qt 6 input method plugin) | 5.1.17 | BSD-3-Clause (below) and GPL-2.0-or-later (`font.cpp`; distributed under GPL-3.0, `licenses/GPL-3.0-only.txt`) | Typing with fcitx5 (Linux packages) |
 | OpenSSL | 3 | Apache-2.0 (`licenses/Apache-2.0.txt`) | Cryptography for the service protocol |
 | zlib | 1.x | Zlib (below) | Decompression |
 | Zstandard (zstd) | 1.5 | BSD-3-Clause (below) | Compressing the listening logs |
@@ -28,7 +29,8 @@ Linux, next to `Cirrus.exe` on Windows or in `Cirrus.app/Contents/Frameworks` on
 Which libraries a package carries:
 
 - **deb, AppImage, Windows installer and zip, macOS dmg** carry Qt, both FFmpeg builds and
-  QtKeychain (on Windows linked into `Cirrus.exe`). The Windows packages also carry OpenSSL,
+  QtKeychain (on Windows linked into `Cirrus.exe`). The deb and AppImage also carry
+  fcitx5-qt's input method plugin (`plugins/platforminputcontexts/`). The Windows packages also carry OpenSSL,
   zlib, zstd and the Microsoft Visual C++ runtime; the macOS dmg also carries OpenSSL and
   zstd, and uses the system's zlib. On Linux, OpenSSL, zlib, zstd and libsecret come from the
   system (the AppImage may carry them).
@@ -45,10 +47,12 @@ The bundled libraries are unmodified releases:
   LGPL, MP3 and FLAC only); Windows packages use vcpkg's `ffmpeg` port with the features
   `avcodec`, `avformat` and `swresample` (no `gpl`).
 - QtKeychain 0.17.0: <https://github.com/frankosterfeld/qtkeychain/releases/tag/0.17.0>
+- fcitx5-qt 5.1.17: <https://github.com/fcitx/fcitx5-qt/releases/tag/5.1.17>, only the Qt 6
+  plugin, built with `packaging/deps/build-fcitx5-qt.sh` of the Cirrus source.
 - OpenSSL 3, zlib and zstd on Windows: vcpkg's `openssl`, `zlib` and `zstd` ports. OpenSSL 3
   and zstd on macOS: Homebrew's `openssl@3` and `zstd`.
 
-On request, the maintainer provides the exact source of every LGPL library in a
+On request, the maintainer provides the exact source of every LGPL or GPL library in a
 release for at least three years after it.
 
 ## QtKeychain
@@ -77,6 +81,37 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## fcitx5-qt
+
+```
+Copyright (c) 2011~2023 CSSlayer <wengxt@gmail.com>. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## zlib

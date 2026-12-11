@@ -40,21 +40,22 @@ jobs:
           modules: ${{ env.QT_MODULES }}
           cache: true
 
-      # Same key as CI, so a package build reuses CI's FFmpeg and QtKeychain.
-      - name: Restore FFmpeg and QtKeychain
+      # Same key as CI, so a package build reuses CI's FFmpeg, QtKeychain and fcitx5-qt.
+      - name: Restore FFmpeg, QtKeychain and fcitx5-qt
         id: deps
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.DEPS }}
           key: deps-linux-ubuntu22.04-${{ hashFiles('packaging/deps/*.sh') }}
 
-      - name: Build FFmpeg and QtKeychain
+      - name: Build FFmpeg, QtKeychain and fcitx5-qt
         if: steps.deps.outputs.cache-hit != 'true'
         run: |
           packaging/deps/build-ffmpeg.sh "$DEPS"
           packaging/deps/build-qtkeychain.sh "$DEPS" "$QT_ROOT_DIR"
+          packaging/deps/build-fcitx5-qt.sh "$DEPS" "$QT_ROOT_DIR"
 
-      - name: Save FFmpeg and QtKeychain
+      - name: Save FFmpeg, QtKeychain and fcitx5-qt
         if: steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:

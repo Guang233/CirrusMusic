@@ -9,3 +9,4 @@ dir=${1:?usage: fetch-sources.sh <dir>}
 mkdir -p "$dir"
 fetch "$FFMPEG_URL" "$FFMPEG_SHA256" "$dir/ffmpeg-$FFMPEG_VERSION.tar.xz"
 fetch "$QTKEYCHAIN_URL" "$QTKEYCHAIN_SHA256" "$dir/qtkeychain-$QTKEYCHAIN_VERSION.tar.gz"
+fetch "$FCITX5_QT_URL" "$FCITX5_QT_SHA256" "$dir/fcitx5-qt-$FCITX5_QT_VERSION.tar.gz"

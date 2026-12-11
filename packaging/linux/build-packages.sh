@@ -4,8 +4,9 @@
 #
 #   packaging/linux/build-packages.sh <qt prefix> <deps prefix> <out dir> [deb|appimage|stage]...
 #
-# <deps prefix> holds FFmpeg and QtKeychain from packaging/deps/. With no package kinds
-# given it builds both. "stage" only builds and installs (for a local check of the tree).
+# <deps prefix> holds FFmpeg, QtKeychain and fcitx5-qt's plugin from packaging/deps/. With
+# no package kinds given it builds both. "stage" only builds and installs (for a local
+# check of the tree).
 # The deb needs dpkg-deb and dpkg-shlibdeps (Debian/Ubuntu); the AppImage downloads
 # linuxdeploy into the build directory.
 set -euo pipefail
@@ -37,6 +38,10 @@ cmake --build "$build" --parallel "${JOBS:-4}"
 install_tree() {
     rm -rf "$1"
     DESTDIR="$1" cmake --install "$build" --prefix "$2"
+    # Qt only ships the IBus and Compose input method plugins; fcitx5's is built against
+    # this Qt by packaging/deps/build-fcitx5-qt.sh (issue #11).
+    install -Dm755 -t "$1$2/plugins/platforminputcontexts" \
+        "$deps/plugins/platforminputcontexts/libfcitx5platforminputcontextplugin.so"
     # Debug symbols are not shipped. Only files that still have them: stripping Qt's
     # already stripped libraries again (binutils 2.38) breaks the alignment of its
     # FFmpeg's libavutil.so.59, which then no longer loads.

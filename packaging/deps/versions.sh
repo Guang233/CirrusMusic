@@ -7,6 +7,9 @@ FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
 QTKEYCHAIN_VERSION=0.17.0
 QTKEYCHAIN_SHA256=3b85c3929034b0a99da777130c34d99f006fcd3a9d56564159399a33fee0e504
 QTKEYCHAIN_URL="https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/$QTKEYCHAIN_VERSION.tar.gz"
+FCITX5_QT_VERSION=5.1.17
+FCITX5_QT_SHA256=6c919e9e5a4c5525aaf11727bfb37cb92b3107a8a880f3e331443816806c54f9
+FCITX5_QT_URL="https://github.com/fcitx/fcitx5-qt/archive/refs/tags/$FCITX5_QT_VERSION.tar.gz"
 
 # fetch <url> <sha256> <file>: download and check.
 fetch() {

@@ -12,7 +12,7 @@ Cirrus 在 Linux 上出 deb 和 AppImage，Windows 上出安装包和免安装�
 | Windows 安装包 | `Cirrus-<版本>-windows-x64-setup.exe` | Inno Setup；默认只装给当前用户（不需要管理员），也可以选所有用户 |
 | Windows 免安装版 | `Cirrus-<版本>-windows-x64.zip` | 解压即用；设置和数据仍在用户目录 |
 | macOS（预览） | `Cirrus-<版本>-macos-arm64.dmg` | `Cirrus.app`，自带 Qt 和库，ad-hoc 签名；Apple Silicon，macOS 15 起 |
-| 库的源码 | `Cirrus-<版本>-library-sources.tar` | 包里带的 FFmpeg、QtKeychain 的原始源码（LGPL 的源码提供） |
+| 库的源码 | `Cirrus-<版本>-library-sources.tar` | 包里带的 FFmpeg、QtKeychain、fcitx5-qt 的原始源码（LGPL／GPL 的源码提供） |
 | 校验 | `SHA256SUMS.txt` | |
 
 版本号遵循语义化版本，唯一来源是 `CMakeLists.txt` 里的 `project(CirrusMusic VERSION x.y.z)`；标签是 `vx.y.z`；`CHANGELOG.md` 里每个版本一节，用作 Release 的说明。
@@ -43,6 +43,7 @@ Wayland 下 Dock 图标由合成器按 app ID 从桌面文件里取。开发构�
 | FFmpeg 9.0.2（Linux、macOS） | `packaging/deps/build-ffmpeg.sh` 从源码编译 | 共享库、LGPL，只开 MP3 和 FLAC |
 | FFmpeg 9.0.2（Windows） | vcpkg 的 `ffmpeg`（avcodec、avformat、swresample） | 不开 gpl、nonfree |
 | QtKeychain 0.17.0 | `packaging/deps/build-qtkeychain.sh`，针对随包的 Qt 编译 | 发行版的 QtKeychain 是针对它们自己的 Qt 编的，不能混用。Windows 上静态链接 |
+| fcitx5-qt 5.1.17（仅 Linux） | `packaging/deps/build-fcitx5-qt.sh`，只编 Qt 6 输入法插件，针对随包的 Qt | Qt 只自带 IBus 和 Compose 两个输入法插件，没有它 fcitx5 用户打不了中文（#11）。插件用 Qt 私有接口，发行版的不能混用。`build-packages.sh` 把它装进 `plugins/platforminputcontexts/` |
 | OpenSSL 3、zlib、zstd | Linux 用系统的；Windows 用 vcpkg；macOS 的 OpenSSL、zstd 用 Homebrew 的，zlib 用系统的 | Homebrew 的库是为构建机的系统版本编的，所以 macOS 包要 15 起 |
 
 包里有两份 FFmpeg：Qt Multimedia 自带的 FFmpeg 7.1（`libavcodec.so.61`）用于音频输出，Cirrus 的解码器用自己编的 9.0（`libavcodec.so.63`）。大版本不同，库名不同，同时加载不冲突。依赖库的 RUNPATH 是 `$ORIGIN`，在包的 `lib/` 里互相能找到。
@@ -55,6 +56,7 @@ Wayland 下 Dock 图标由合成器按 app ID 从桌面文件里取。开发构�
 packaging/linux/install-build-deps.sh                  # 系统依赖（Ubuntu 22.04）
 packaging/deps/build-ffmpeg.sh <deps>
 packaging/deps/build-qtkeychain.sh <deps> <Qt 前缀>
+packaging/deps/build-fcitx5-qt.sh <deps> <Qt 前缀>
 JOBS=$(nproc) packaging/linux/build-packages.sh <Qt 前缀> <deps> <输出目录> [deb] [appimage] [stage]
 ```
 
@@ -93,7 +95,7 @@ JOBS=$(sysctl -n hw.ncpu) packaging/macos/build-package.sh <Qt 前缀> <deps> <�
 ## 许可与合规
 
 - Cirrus 本身是 MIT 许可证（根目录 `LICENSE`）。第三方声明在 `packaging/THIRD-PARTY-NOTICES.md`，许可原文在 `packaging/licenses/`，都随包安装（Linux `share/doc/cirrus/`，Windows `licenses\`）。
-- LGPL 的库全部动态链接、不加修改，用户可以替换包里的库；Release 附上 FFmpeg、QtKeychain 的原始源码。
+- LGPL 的库全部动态链接、不加修改，用户可以替换包里的库；Release 附上 FFmpeg、QtKeychain、fcitx5-qt 的原始源码。fcitx5-qt 插件里有一个 GPL-2.0-or-later 的文件（`font.cpp`），整个插件按 GPL-3.0 分发；它是 Qt 在运行时加载的独立插件，Cirrus 本身（MIT）与 GPL 兼容。
 - MiSans 字体原样随应用分发，不单独分发（见 `ui/theme/fonts/README.md`）。
 
 ## 工作流
@@ -106,7 +108,7 @@ JOBS=$(sysctl -n hw.ncpu) packaging/macos/build-package.sh <Qt 前缀> <deps> <�
 | `.github/workflows/linux-packages.yml` | 被 CI 和发布调用 | 打 deb 和 AppImage，校验桌面文件和 deb，附库的源码 |
 | `.github/workflows/release.yml` | 推 `v*` 标签 | 检查标签和版本号、CHANGELOG 一致 → 跑一遍 CI → 打 Linux、Windows 和 macOS 的包 → 建一个**草稿** Release，附上全部产物、库的源码和 SHA256SUMS |
 
-FFmpeg、QtKeychain、vcpkg 的编译结果按脚本和清单的哈希缓存（macOS 的键里还有系统版本下限），Qt 由 install-qt-action 缓存。
+FFmpeg、QtKeychain、fcitx5-qt、vcpkg 的编译结果按脚本和清单的哈希缓存（macOS 的键里还有系统版本下限），Qt 由 install-qt-action 缓存。
 
 ## 发一个版本
 

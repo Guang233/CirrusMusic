@@ -4,6 +4,10 @@ Cirrus 各版本的改动。版本号遵循[语义化版本](https://semver.org/
 
 ## [Unreleased]
 
+### 修复
+
+- deb 和 AppImage 里用 fcitx5 打不了中文（#11）：安装包现在自带 fcitx5 的输入法插件。
+
 ## [0.6.0] - 2026-11-27
 
 ### 注意
