@@ -19,6 +19,16 @@ constexpr qint64 kRoomEndedCode = 488; // sync/playlist/get and heartbeat once t
 const auto kShareLink = QStringLiteral("https://st.music.163.com/listen-together/share/index.html");
 
 bool playing(const PlaybackSnapshot& s) { return s.intent == TransportIntent::Play; }
+QList<SongId> windowAroundActive(const QList<SongId>& songs, qsizetype activePos)
+{
+    if (songs.size() <= kTogetherSongsMax)
+        return songs;
+    if (activePos < 0 || activePos < kTogetherSongsMax)
+        return songs.mid(0, kTogetherSongsMax);
+    const qsizetype start =
+        std::clamp<qsizetype>(activePos - 200, 0, songs.size() - kTogetherSongsMax);
+    return songs.mid(start, kTogetherSongsMax);
+}
 QList<SongId> effective(const QList<SongId>& display, const QList<SongId>& random,
                         TogetherPlayMode mode)
 {
@@ -394,7 +404,12 @@ void TogetherSession::poll()
         }
         m_lastOk = now();
         setConnected(true);
-        applyList(*r.playlist, r.reportedPlay ? &*r.reportedPlay : nullptr);
+        const TogetherReportedPlay* remotePlay = r.reportedPlay &&
+                                                         r.reportedPlay->serverSeq > m_serverSeq &&
+                                                         r.reportedPlay->userId != m_me
+                                                     ? &*r.reportedPlay
+                                                     : nullptr;
+        applyList(*r.playlist, remotePlay);
         if (m_state == State::Active && r.reportedPlay)
             applyPlay(*r.reportedPlay, false);
     });
@@ -600,12 +615,29 @@ void TogetherSession::rebuild(const QList<SongId>& order, TogetherPlayMode mode,
         start = order.indexOf(play->target);
     else if (order.contains(m_local.song))
         start = order.indexOf(m_local.song);
+    const auto repeat = mode == TogetherPlayMode::SingleLoop ? QueueRepeat::One : QueueRepeat::All;
+    if (!play || play->target != order[start])
+        m_seek.reset();
+    // Adopt a reordered/normalized room list around the song already loaded locally without
+    // restarting playback (e.g., after the service caps or rotates our own REPLACE).
+    if (validMusicId(m_local.song.value) && order[start] == m_local.song) {
+        m_rebuilding = true;
+        const QPointer<TogetherSession> self(this);
+        const bool kept =
+            m_player.replaceQueueKeepingActive(order, start, QueueOrder::Sequential, repeat);
+        if (!self)
+            return;
+        m_rebuilding = false;
+        if (kept) {
+            log::info(lcTogether, "together.list",
+                      {{"songs", order.size()}, {"mode", int(mode)}, {"keep", true}});
+            return;
+        }
+    }
     // replaceQueue plays; the command (applied next) or the earlier state decides. The
     // player reports what it does at once, so the expectation comes first.
     const bool on = play ? play->status == TogetherPlayStatus::Play : playing(m_local);
     m_expect = Expect{.song = order[start], .playing = on, .until = now() + m_timing.settleMs};
-    if (!play || play->target != order[start])
-        m_seek.reset();
     log::info(lcTogether, "together.list", {{"songs", order.size()}, {"mode", int(mode)}});
     m_rebuilding = true;
     const QPointer<TogetherSession> self(this);
@@ -613,9 +645,7 @@ void TogetherSession::rebuild(const QList<SongId>& order, TogetherPlayMode mode,
     if (!self)
         return;
     if (ok)
-        m_player.setModes(QueueOrder::Sequential, mode == TogetherPlayMode::SingleLoop
-                                                      ? QueueRepeat::One
-                                                      : QueueRepeat::All);
+        m_player.setModes(QueueOrder::Sequential, repeat);
     m_rebuilding = false;
     if (!ok) {
         log::warn(lcTogether, "together.list_not_applied", {"songs", order.size()});
@@ -845,26 +875,44 @@ QList<SongId> TogetherSession::localOrder() const
     for (const auto& e : q.entries)
         byEntry.insert(e.id, e.song);
     QList<SongId> out;
-    for (const auto& id : m_player.playOrder())
-        if (const auto song = byEntry.value(id); validMusicId(song.value))
+    qsizetype activePos = -1;
+    for (const auto& id : m_player.playOrder()) {
+        if (const auto song = byEntry.value(id); validMusicId(song.value)) {
+            if (id == q.active)
+                activePos = out.size();
             out.append(song);
-    return out.mid(0, kTogetherSongsMax);
+        }
+    }
+    return windowAroundActive(out, activePos);
 }
 
 TogetherList TogetherSession::localList() const
 {
     const auto q = m_player.queue();
     TogetherList list;
-    QHash<QUuid, SongId> byEntry;
+    QList<const QueueEntry*> valid;
+    valid.reserve(q.entries.size());
+    qsizetype activePos = -1;
     for (const auto& e : q.entries) {
-        if (list.display.size() == kTogetherSongsMax || !validMusicId(e.song.value))
+        if (!validMusicId(e.song.value))
             continue;
-        if (e.id == q.active) {
-            list.anchor = e.song;
+        if (e.id == q.active)
+            activePos = valid.size();
+        valid.append(&e);
+    }
+    qsizetype start = 0;
+    if (valid.size() > kTogetherSongsMax && activePos >= kTogetherSongsMax)
+        start = std::clamp<qsizetype>(activePos - 200, 0, valid.size() - kTogetherSongsMax);
+    const qsizetype count = std::min<qsizetype>(valid.size() - start, kTogetherSongsMax);
+    QHash<QUuid, SongId> byEntry;
+    for (qsizetype i = start; i < start + count; ++i) {
+        const auto* e = valid.at(i);
+        if (e->id == q.active) {
+            list.anchor = e->song;
             list.anchorPosition = list.display.size();
         }
-        byEntry.insert(e.id, e.song);
-        list.display.append(e.song);
+        byEntry.insert(e->id, e->song);
+        list.display.append(e->song);
     }
     if (list.anchor.value.isEmpty() && !list.display.isEmpty()) {
         list.anchor = list.display.first();

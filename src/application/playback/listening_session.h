@@ -41,6 +41,11 @@ class ListeningSession final : public QObject
                       domain::AudioQuality quality = domain::AudioQuality::Standard,
                       const QList<domain::PlayOrigin>& origins = {},
                       const QList<domain::ProgramId>& programs = {});
+    // Replaces the queue around the active song at `activeIndex` with `order`/`repeat` while
+    // keeping the current load undisturbed (used when Listen Together adopts a normalized list
+    // containing the song already playing).
+    bool replaceQueueKeepingActive(const QList<domain::SongId>& songs, qsizetype activeIndex,
+                                   domain::QueueOrder order, domain::QueueRepeat repeat);
     // 心动模式 (docs/tasks/heartbeat-mode.md §7.3, PlaybackQueue::enterHeartbeat): the queue
     // becomes `mix`. `keepPlaying`: the active song stays first and goes on undisturbed;
     // else the mix's first plays. Queue mode only; leaving it is setModes().

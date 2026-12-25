@@ -267,6 +267,29 @@ bool ListeningSession::replaceQueue(const QList<SongId>& songs, qsizetype startI
         return false;
     return begin(std::move(candidate), TransportIntent::Play, quality, false);
 }
+bool ListeningSession::replaceQueueKeepingActive(const QList<SongId>& songs, qsizetype activeIndex,
+                                                 QueueOrder order, QueueRepeat repeat)
+{
+    log::info(lcPlayback, "queue.replace_keep", {{"count", songs.size()}, {"index", activeIndex}});
+    if (m_mode == ListeningMode::PersonalFm || !current() ||
+        (m_queueContext.isValid() && !queueContextMatches()))
+        return false;
+    const auto state = m_playback.state;
+    if (state == PlaybackState::Empty || state == PlaybackState::Ended ||
+        state == PlaybackState::Failed)
+        return false;
+    if (activeIndex < 0 || activeIndex >= songs.size() || m_playback.song != songs.at(activeIndex))
+        return false;
+    if (!m_queue.replaceKeepingActive(songs, activeIndex, order, repeat))
+        return false;
+    m_autoVisited.clear();
+    if (m_auto)
+        m_autoVisited.insert(m_queue.snapshot().active);
+    recordControlIntent();
+    refreshPreload();
+    emit queueChanged(m_queue.snapshot());
+    return true;
+}
 bool ListeningSession::enterHeartbeat(const PlaylistId& playlist, const QList<QueueEntry>& mix,
                                       bool keepPlaying, AudioQuality quality,
                                       const QString& activeAlg)
