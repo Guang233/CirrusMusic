@@ -17,8 +17,8 @@ class PlaybackQueue
     // played through the song (its track).
     bool replace(const QList<domain::SongId>& songs, const QList<domain::PlayOrigin>& origins = {},
                  const QList<domain::ProgramId>& programs = {});
-    // Replaces the queue with `songs` in `order`/`repeat` while keeping the active non-program
-    // entry at `activeIndex` (same id, origin, alg) so playback continues undisturbed.
+    // Replaces the queue with `songs` in `order`/`repeat` while keeping the active entry
+    // at `activeIndex` (same id, origin, program, alg) so playback continues undisturbed.
     bool replaceKeepingActive(const QList<domain::SongId>& songs, qsizetype activeIndex,
                               domain::QueueOrder order, domain::QueueRepeat repeat);
     bool append(const QList<domain::SongId>& songs, bool playNext = false,

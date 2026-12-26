@@ -157,7 +157,11 @@ class TogetherSession : public QObject
     void sendPlay(domain::TogetherPlay p);
     void seekPending();
 
+    // The part of the local queue the room gets, in play order.
+    [[nodiscard]] QList<domain::QueueEntry> localWindow() const;
     [[nodiscard]] QList<domain::SongId> localOrder() const;
+    // Where the local song is in the room's new order (which has it).
+    [[nodiscard]] qsizetype placeOf(const QList<domain::SongId>& order) const;
     [[nodiscard]] domain::TogetherList localList() const;
     [[nodiscard]] domain::TogetherList ownList() const; // the Queue request's playlistParam
     [[nodiscard]] QList<domain::SongId> roomOrder() const;
@@ -189,6 +193,9 @@ class TogetherSession : public QObject
     domain::TogetherPlayMode m_mode = domain::TogetherPlayMode::OrderLoop;
     QList<domain::TogetherVersion> m_versions;
     qint64 m_serverSeq = -1;        // the newest command seen
+    qint64 m_unplaced = -1;         // that one, while its song is not in the list
+    int m_replaceTries = 0;         // of a REPLACE that got no answer
+    qint64 m_replaceVersion = 0;    // this client's version in it
     qint64 m_seq = 0;               // this client's clientSeq
     std::optional<qint64> m_offset; // service clock minus local clock
 

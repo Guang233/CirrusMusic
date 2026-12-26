@@ -583,6 +583,17 @@ class ListeningTest : public QObject
         QVERIFY(!h.player.replaceQueueKeepingActive({{"2"}, {"4"}}, 0, QueueOrder::Sequential,
                                                     QueueRepeat::All));
     }
+    void replaceQueueKeepingActiveKeepsAProgram()
+    {
+        Harness h;
+        QVERIFY(h.player.replaceQueue({{"1"}, {"2"}}, 1, AudioQuality::Standard, {},
+                                      {{"501"}, {"502"}}));
+        h.publish(PlaybackState::Playing, 1800);
+        QVERIFY(h.player.replaceQueueKeepingActive({{"2"}, {"1"}}, 0, QueueOrder::Sequential,
+                                                   QueueRepeat::All));
+        QCOMPARE(h.player.queue().entries.first().program.value, "502");
+        QCOMPARE(h.player.queue().entries.first().id, h.player.queue().active);
+    }
 };
 QTEST_GUILESS_MAIN(ListeningTest)
 #include "listening_test.moc"

@@ -672,6 +672,213 @@ class TogetherSessionTest : public QObject
         const auto play = h.take(TogetherKind::Play);
         QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "1251");
     }
+    // A command that comes before the list its song is in: the song plays once the list does.
+    void aCommandAheadOfItsListIsKept()
+    {
+        Harness h;
+        h.createActive();
+        const auto play =
+            Harness::command(TogetherPlayAction::Goto, {"9"}, TogetherPlayStatus::Play, 0, h.clock);
+        h.read(play);
+        QCOMPARE(h.latestPlay().query.song.value, "2");
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"7"}, {"8"}, {"9"}}, {{kMe, 0}, {kFriend, 1}}, play));
+        QCOMPARE(h.latestPlay().query.song.value, "9");
+        h.publish(PlaybackState::Playing, 0);
+        // Taken once: a song chosen here afterwards stays.
+        QVERIFY(h.player.next());
+        h.publish(PlaybackState::Playing, 0);
+        const auto now = h.latestPlay().query.song.value;
+        QVERIFY(now != u"9");
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"7"}, {"8"}, {"9"}}, {{kMe, 0}, {kFriend, 1}}, play));
+        QTest::qWait(30);
+        QCOMPARE(h.latestPlay().query.song.value, now);
+    }
+    // The room's position waits for the song to load; an edited list does not drop it.
+    void aListChangeKeepsThePendingSeek()
+    {
+        Harness h;
+        h.createActive();
+        const auto play = Harness::command(TogetherPlayAction::Goto, {"3"},
+                                           TogetherPlayStatus::Play, 90000, h.clock);
+        h.read(play);
+        QCOMPARE(h.latestPlay().query.song.value, "3");
+        h.publish(PlaybackState::Resolving);
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"1"}, {"3"}}, {{kMe, 0}, {kFriend, 1}}, play));
+        QCOMPARE(h.player.queue().entries.size(), 2);
+        h.publish(PlaybackState::Playing, 0);
+        QTRY_VERIFY(std::any_of(h.commands.cbegin(), h.commands.cend(), [](auto& c) {
+            return c.action == PlaybackAction::Seek && c.positionMs >= 90000;
+        }));
+    }
+    // A read answered while the changed local queue waits to be sent does not undo it.
+    void aReadBeforeTheReplaceIsSentDoesNotUndoIt()
+    {
+        Harness h;
+        h.createActive();
+        const auto read = h.take(TogetherKind::Queue);
+        QVERIFY(h.player.replaceQueue({{"6"}, {"7"}, {"8"}}, 1));
+        h.reply(read, Harness::list({{"1"}, {"2"}, {"3"}}, {{kMe, 0}}));
+        QCOMPARE(h.latestPlay().query.song.value, "7");
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        QCOMPARE(std::get<TogetherReplaceQueue>(q.request.action).list.display,
+                 (QList<SongId>{{"6"}, {"7"}, {"8"}}));
+    }
+    void aLostReplaceIsSentAgain()
+    {
+        Harness h;
+        h.createActive();
+        QVERIFY(h.player.replaceQueue({{"7"}, {"8"}}));
+        TogetherResult lost;
+        lost.outcome = TogetherOutcome::Unknown;
+        lost.error = TogetherError::Network;
+        h.reply(h.take(TogetherKind::ReplaceQueue), lost);
+        // The one read under way, then one that shows the service never took it.
+        h.read({}, {{kMe, 0}});
+        const auto again = h.take(TogetherKind::ReplaceQueue);
+        const auto& a = std::get<TogetherReplaceQueue>(again.request.action);
+        QCOMPARE(a.list.display, (QList<SongId>{{"7"}, {"8"}}));
+        QCOMPARE(a.versions, (QList<TogetherVersion>{{kMe, 1}}));
+        QCOMPARE(h.player.queue().entries.size(), 2);
+        h.reply(again, Harness::ok());
+        const auto play = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "7");
+    }
+    void aReplaceTakenWithoutAnAnswerIsNotSentAgain()
+    {
+        Harness h;
+        h.createActive();
+        QVERIFY(h.player.replaceQueue({{"7"}, {"8"}}));
+        TogetherResult lost;
+        lost.outcome = TogetherOutcome::Unknown;
+        lost.error = TogetherError::Network;
+        h.reply(h.take(TogetherKind::ReplaceQueue), lost);
+        h.reply(h.take(TogetherKind::Queue), Harness::list({{"7"}, {"8"}}, {{kMe, 1}}));
+        const auto play = h.take(TogetherKind::Play); // the song still follows
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "7");
+        QCOMPARE(h.count(TogetherKind::ReplaceQueue), 2);
+    }
+    // Refused, or lost again and again: back to the room's list instead of apart from it.
+    void aRefusedReplaceFollowsTheRoomAgain()
+    {
+        Harness h;
+        h.createActive();
+        QVERIFY(h.player.replaceQueue({{"7"}, {"8"}}));
+        TogetherResult no;
+        no.outcome = TogetherOutcome::Rejected;
+        no.error = TogetherError::ProviderRejected;
+        h.reply(h.take(TogetherKind::ReplaceQueue), no);
+        h.read({}, {{kMe, 0}});
+        QCOMPARE(h.player.queue().entries.size(), 3);
+        QTest::qWait(30);
+        QCOMPARE(h.count(TogetherKind::ReplaceQueue), 2);
+    }
+    void followsTheRoomsRepeat()
+    {
+        Harness h;
+        h.createActive();
+        const auto active = h.player.queue().active;
+        auto r = Harness::list({{"1"}, {"2"}, {"3"}}, {{kMe, 0}, {kFriend, 1}});
+        r.playlist->mode = TogetherPlayMode::SingleLoop;
+        h.reply(h.take(TogetherKind::Queue), r);
+        QCOMPARE(h.player.queue().repeat, QueueRepeat::One);
+        QCOMPARE(h.player.queue().active, active);
+        // One's own choice afterwards is not undone by the next read.
+        QVERIFY(h.player.setModes(QueueOrder::Sequential, QueueRepeat::All));
+        h.reply(h.take(TogetherKind::Queue), r);
+        QCOMPARE(h.player.queue().repeat, QueueRepeat::All);
+    }
+    void aSongTwiceInTheListKeepsItsPlace()
+    {
+        Harness h;
+        h.createActive();
+        QVERIFY(h.player.replaceQueue({{"1"}, {"2"}, {"1"}, {"3"}}, 2));
+        h.publish(PlaybackState::Playing, 1000);
+        h.reply(h.take(TogetherKind::ReplaceQueue), Harness::ok());
+        h.take(TogetherKind::Play);
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"9"}, {"1"}, {"2"}, {"1"}, {"3"}}, {{kMe, 1}, {kFriend, 1}}));
+        const auto q = h.player.queue();
+        QCOMPARE(q.entries.size(), 5);
+        QCOMPARE(q.entries.at(3).id, q.active);
+    }
+    // Past the limit the part sent stays the same from song to song, and the queue whole.
+    void theWindowOfALargeListStays()
+    {
+        Harness h;
+        h.createActive();
+        QList<SongId> big;
+        for (int i = 1; i <= 2500; ++i)
+            big.append({QString::number(i)});
+        QVERIFY(h.player.replaceQueue(big, 1250));
+        h.publish(PlaybackState::Playing, 1500);
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        const auto sent = std::get<TogetherReplaceQueue>(q.request.action).list.display;
+        h.reply(q, Harness::ok());
+        h.reply(h.take(TogetherKind::Play), Harness::ok());
+        QVERIFY(h.player.next());
+        h.publish(PlaybackState::Playing, 0);
+        const auto play = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "1252");
+        h.reply(h.take(TogetherKind::Queue), Harness::list(sent, {{kMe, 1}}));
+        QTest::qWait(30);
+        QCOMPARE(h.count(TogetherKind::ReplaceQueue), 2);
+        QCOMPARE(h.player.queue().entries.size(), 2500);
+    }
+    // Playing on past its end: a new part, and a read before it is sent does not jump back.
+    void playingOutOfTheWindowSendsTheNext()
+    {
+        Harness h;
+        h.createActive();
+        QList<SongId> big;
+        for (int i = 1; i <= 1500; ++i)
+            big.append({QString::number(i)});
+        QVERIFY(h.player.replaceQueue(big, 999));
+        h.publish(PlaybackState::Playing, 1500);
+        const auto first = h.take(TogetherKind::ReplaceQueue);
+        const auto sent = std::get<TogetherReplaceQueue>(first.request.action).list.display;
+        QCOMPARE(sent.first().value, "1");
+        h.reply(first, Harness::ok());
+        h.reply(h.take(TogetherKind::Play), Harness::ok());
+        QVERIFY(h.player.next());
+        h.publish(PlaybackState::Playing, 0);
+        h.reply(h.take(TogetherKind::Queue), Harness::list(sent, {{kMe, 1}}));
+        QCOMPARE(h.latestPlay().query.song.value, "1001");
+        const auto next = h.take(TogetherKind::ReplaceQueue);
+        QVERIFY(std::get<TogetherReplaceQueue>(next.request.action)
+                    .list.display.contains(SongId{"1001"}));
+        h.reply(next, Harness::ok());
+        const auto play = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "1001");
+        QCOMPARE(h.player.queue().entries.size(), 1500);
+    }
+    void aLargeShuffledQueueStaysInStep()
+    {
+        Harness h;
+        h.createActive();
+        QList<SongId> big;
+        for (int i = 1; i <= 1500; ++i)
+            big.append({QString::number(i)});
+        QVERIFY(h.player.replaceQueue(big, 1250));
+        QVERIFY(h.player.setModes(QueueOrder::Shuffle, QueueRepeat::All));
+        h.publish(PlaybackState::Playing, 1500);
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        const auto list = std::get<TogetherReplaceQueue>(q.request.action).list;
+        QCOMPARE(list.mode, TogetherPlayMode::Random);
+        QCOMPARE(list.random.first().value, "1251");
+        h.reply(q, Harness::ok());
+        h.take(TogetherKind::Play);
+        auto r = Harness::list(list.display, {{kMe, 1}});
+        r.playlist->random = list.random;
+        r.playlist->randomChanged = true;
+        r.playlist->mode = list.mode;
+        h.reply(h.take(TogetherKind::Queue), r);
+        QTest::qWait(30);
+        QCOMPARE(h.count(TogetherKind::ReplaceQueue), 2);
+        QCOMPARE(h.player.queue().entries.size(), 1500);
+    }
 };
 
 QTEST_MAIN(TogetherSessionTest)

@@ -72,7 +72,7 @@ bool PlaybackQueue::replaceKeepingActive(const QList<SongId>& songs, qsizetype a
         (repeat != QueueRepeat::Off && repeat != QueueRepeat::All && repeat != QueueRepeat::One))
         return false;
     const auto active = current();
-    if (!active || active->song != songs.at(activeIndex) || !active->program.value.isEmpty())
+    if (!active || active->song != songs.at(activeIndex))
         return false;
     for (const auto& song : songs)
         if (!validMusicId(song.value))
