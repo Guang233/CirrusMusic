@@ -71,4 +71,10 @@ SettingsGroup {
         value: App.settings.resumeOnStart
         onSwitched: value => App.settings.resumeOnStart = value
     }
+    SwitchSetting {
+        text: qsTr("播放时不锁屏、不熄屏")
+        supportingText: qsTr("正在播放时，系统不会因为闲置而锁屏或关闭屏幕")
+        value: App.settings.keepAwake
+        onSwitched: value => App.settings.keepAwake = value
+    }
 }
