@@ -548,6 +548,41 @@ class ListeningTest : public QObject
         QCOMPARE(h.player.playback().song.value, "9");
         QCOMPARE(h.player.queue().entries[0].song.value, "9");
     }
+    void replaceQueueKeepingActivePreservesLoadAndUpdatesQueue()
+    {
+        Harness h;
+        QVERIFY(h.player.replaceQueue({{"1"}, {"2"}, {"3"}}, 1));
+        const auto activeId = h.player.queue().active;
+        h.publish(PlaybackState::Playing, 1800);
+        const int playLoads =
+            int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                              [](auto& c) { return c.action == PlaybackAction::Play; }));
+        QSignalSpy queueChanged(&h.player, &ListeningSession::queueChanged);
+        QSignalSpy playbackChanged(&h.player, &ListeningSession::playbackChanged);
+        // Rejects mismatched active song or out-of-range index without mutating the queue.
+        QVERIFY(!h.player.replaceQueueKeepingActive({{"1"}, {"2"}}, 0, QueueOrder::Sequential,
+                                                    QueueRepeat::All));
+        QVERIFY(!h.player.replaceQueueKeepingActive({{"2"}}, 1, QueueOrder::Sequential,
+                                                    QueueRepeat::All));
+        QCOMPARE(h.player.queue().entries.size(), 3);
+        // Adopts normalized/reordered list around song 2 without issuing a new Play load.
+        QVERIFY(h.player.replaceQueueKeepingActive({{"2"}, {"4"}, {"5"}}, 0, QueueOrder::Sequential,
+                                                   QueueRepeat::One));
+        QCOMPARE(h.player.queue().entries.size(), 3);
+        QCOMPARE(h.player.queue().active, activeId);
+        QCOMPARE(h.player.queue().entries.first().id, activeId);
+        QCOMPARE(h.player.queue().entries.first().song.value, "2");
+        QCOMPARE(h.player.queue().repeat, QueueRepeat::One);
+        QCOMPARE(queueChanged.size(), 1);
+        QCOMPARE(playbackChanged.size(), 0);
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Play; })),
+                 playLoads);
+        // Rejects Ended or Failed active state so callers fall back to a fresh load.
+        h.publish(PlaybackState::Failed, 1800);
+        QVERIFY(!h.player.replaceQueueKeepingActive({{"2"}, {"4"}}, 0, QueueOrder::Sequential,
+                                                    QueueRepeat::All));
+    }
 };
 QTEST_GUILESS_MAIN(ListeningTest)
 #include "listening_test.moc"

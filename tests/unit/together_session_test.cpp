@@ -126,7 +126,7 @@ struct Harness {
         TogetherRoom r{kRoom};
         r.creatorId = kMe;
         for (const auto& m : members)
-            r.members.append({m, QStringLiteral("synthetic"), {}});
+            r.members.append(TogetherMember{m, QStringLiteral("synthetic"), {}});
         return r;
     }
     static TogetherResult list(QList<SongId> songs, QList<TogetherVersion> versions,
@@ -543,6 +543,134 @@ class TogetherSessionTest : public QObject
         QTest::qWait(50);
         QCOMPARE(h.count(TogetherKind::ReplaceQueue), 1); // only the first
         QCOMPARE(h.count(TogetherKind::Play), 1);
+    }
+    void adoptsNormalizedRoomListWithoutRestartingActiveSong()
+    {
+        Harness h;
+        h.createActive();
+        // Switch locally to a new playlist; playback starts on song 7 and progresses to ~2s.
+        QVERIFY(h.player.replaceQueue({{"6"}, {"7"}, {"8"}, {"9"}}, 1));
+        h.publish(PlaybackState::Playing, 1700);
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        h.reply(q, Harness::ok());
+        const auto play = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "7");
+        h.reply(play, Harness::ok());
+        const int playLoads =
+            int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                              [](auto& c) { return c.action == PlaybackAction::Play; }));
+        const int seeks = int(std::count_if(h.commands.cbegin(), h.commands.cend(), [](auto& c) {
+            return c.action == PlaybackAction::Seek;
+        }));
+        const auto activeEntry = h.player.queue().active;
+        // Next poll returns a service-normalized list (e.g., rotated anchor to index 0 and capped
+        // / deduplicated) along with our own Goto command.
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"7"}, {"8"}, {"9"}}, {{kMe, 1}},
+                              Harness::command(TogetherPlayAction::Goto, {"7"},
+                                               TogetherPlayStatus::Play, 0, h.clock, kMe)));
+        QCOMPARE(h.player.queue().entries.size(), 3);
+        QCOMPARE(h.player.queue().entries.first().song.value, "7");
+        QCOMPARE(h.player.queue().active, activeEntry);
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Play; })),
+                 playLoads);
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Seek; })),
+                 seeks);
+        // No bogus re-report or list loop afterwards; local actions still report cleanly.
+        QTest::qWait(50);
+        QCOMPARE(h.count(TogetherKind::ReplaceQueue), 2);
+        QCOMPARE(h.count(TogetherKind::Play), 2);
+        QVERIFY(h.player.pause());
+        const auto paused = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(paused.request.action).action, TogetherPlayAction::Pause);
+    }
+    void staleReportedPlayDoesNotOverrideActiveSongOnListSync()
+    {
+        Harness h;
+        h.createActive();
+        // Peer previously played song 2; record that serverSeq.
+        h.read(Harness::command(TogetherPlayAction::Play, {"2"}, TogetherPlayStatus::Play, 5000,
+                                h.clock, kFriend));
+        // Now user switches to a new list containing song 2 and song 7, playing song 7.
+        QVERIFY(h.player.replaceQueue({{"2"}, {"7"}, {"8"}}, 1));
+        h.publish(PlaybackState::Playing, 1200);
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        h.reply(q, Harness::ok());
+        const int playLoads =
+            int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                              [](auto& c) { return c.action == PlaybackAction::Play; }));
+        // A poll returns the normalized list while reportedPlay is still the already-seen peer
+        // command for song 2 (before our Goto landed on the server).
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"7"}, {"8"}, {"2"}}, {{kMe, 1}},
+                              Harness::command(TogetherPlayAction::Play, {"2"},
+                                               TogetherPlayStatus::Play, 5000, h.clock, kFriend)));
+        QCOMPARE(h.player.queue().entries.first().song.value, "7");
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Play; })),
+                 playLoads);
+    }
+    void peerQueueEditWithSameSongKeepsPlaybackAndAppliesRemotePause()
+    {
+        Harness h;
+        h.createActive();
+        const auto activeEntry = h.player.queue().active;
+        const int playLoads =
+            int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                              [](auto& c) { return c.action == PlaybackAction::Play; }));
+        // Peer replaces the queue keeping song 2 and pauses it.
+        h.reply(h.take(TogetherKind::Queue),
+                Harness::list({{"2"}, {"9"}}, {{kMe, 0}, {kFriend, 1}},
+                              Harness::command(TogetherPlayAction::Pause, {"2"},
+                                               TogetherPlayStatus::Pause, 5000, h.clock + 10,
+                                               kFriend)));
+        QCOMPARE(h.player.queue().entries.size(), 2);
+        QCOMPARE(h.player.queue().active, activeEntry);
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Play; })),
+                 playLoads);
+        QTRY_COMPARE(h.player.playback().intent, TransportIntent::Pause);
+    }
+    void localQueueEditKeepingSongDoesNotResetPlaybackOnSync()
+    {
+        Harness h;
+        h.createActive();
+        h.publish(PlaybackState::Playing, 95000);
+        const auto activeEntry = h.player.queue().active;
+        const int playLoads =
+            int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                              [](auto& c) { return c.action == PlaybackAction::Play; }));
+        // Insert a song next while song 2 keeps playing; service normalizes/rotates the list.
+        QVERIFY(h.player.append({{"9"}}, true));
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        h.reply(q, Harness::ok());
+        h.reply(h.take(TogetherKind::Queue), Harness::list({{"2"}, {"9"}, {"3"}}, {{kMe, 1}}));
+        QCOMPARE(h.player.queue().entries.size(), 3);
+        QCOMPARE(h.player.queue().active, activeEntry);
+        QCOMPARE(int(std::count_if(h.commands.cbegin(), h.commands.cend(),
+                                   [](auto& c) { return c.action == PlaybackAction::Play; })),
+                 playLoads);
+    }
+    void largePlaylistWindowsAroundActiveTrackBeyondLimit()
+    {
+        Harness h;
+        h.createActive();
+        QList<SongId> big;
+        big.reserve(1500);
+        for (int i = 1; i <= 1500; ++i)
+            big.append({QString::number(i)});
+        QVERIFY(h.player.replaceQueue(big, 1250));
+        h.publish(PlaybackState::Playing, 1500);
+        const auto q = h.take(TogetherKind::ReplaceQueue);
+        const auto& rep = std::get<TogetherReplaceQueue>(q.request.action);
+        QCOMPARE(rep.list.display.size(), kTogetherSongsMax);
+        QCOMPARE(rep.list.anchor.value, "1251");
+        QCOMPARE(rep.list.display.at(rep.list.anchorPosition).value, "1251");
+        h.reply(q, Harness::ok());
+        const auto play = h.take(TogetherKind::Play);
+        QCOMPARE(std::get<TogetherPlay>(play.request.action).target.value, "1251");
     }
 };
 
