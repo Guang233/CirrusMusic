@@ -100,6 +100,9 @@ class AppSettings : public QObject
     // The last queue always comes back at startup (docs/ui/integration.md §6 D7); this
     // also plays it on.
     CIRRUS_SETTING(bool, resumeOnStart, setResumeOnStart, "playback/resumeOnStart", false)
+    // Songs in the queue that can't play are skipped (ListeningSession::setSkipFailed);
+    // off, playback stays at them.
+    CIRRUS_SETTING(bool, skipUnplayable, setSkipUnplayable, "playback/skipUnplayable", true)
     // The screen neither locks nor turns off on its own while a song plays
     // (ui/app/keep_awake.h).
     CIRRUS_SETTING(bool, keepAwake, setKeepAwake, "playback/keepAwake", false)

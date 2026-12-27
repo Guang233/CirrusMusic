@@ -76,6 +76,7 @@ class BackendPlayback : public QObject, public PlaybackSource
     void setVolume(double volume) override;
     void setNormalization(bool on) override;
     void setTransition(int mode, int crossfadeSeconds) override;
+    void setSkipUnplayable(bool on) override;
     void setOrder(playback::Order order) override;
     void setRepeat(playback::Repeat repeat) override;
     void startFm() override;
@@ -162,6 +163,8 @@ class BackendPlayback : public QObject, public PlaybackSource
     Request m_heartbeatRequest;
     quint64 m_heartbeatTries = 0;
     bool m_heartbeatFailed = false;
+    quint64 m_skips = 0; // the snapshot's
+    bool m_skipStopped = false;
     struct Before {
         QStringList keys;
         QList<PlayOrigin> origins;

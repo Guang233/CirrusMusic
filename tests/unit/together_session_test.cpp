@@ -77,6 +77,8 @@ struct Harness {
         s.durationMs = 300000;
         s.seekable = true;
         s.seekRevision = seeks;
+        if (state == PlaybackState::Failed)
+            s.failure = PlaybackFailure{PlaybackError::Unavailable};
         facade.deliverPlayback({c.generation, s});
     }
     int count(TogetherKind kind) const
@@ -271,6 +273,29 @@ class TogetherSessionTest : public QObject
         QTRY_COMPARE(h.player.playback().intent, TransportIntent::Pause);
         QTest::qWait(50);
         QCOMPARE(h.count(TogetherKind::Play), plays);
+    }
+    void aSongThatCannotPlayHereDoesNotMoveTheRoom()
+    {
+        // Another member picks a song this account can't play: skipping it would be reported
+        // and take the song from everybody in the room.
+        Harness h;
+        h.createActive();
+        const int reports = h.count(TogetherKind::Play);
+        h.read(Harness::command(TogetherPlayAction::Goto, {"1"}, TogetherPlayStatus::Play, 0,
+                                h.clock));
+        QTRY_COMPARE(h.player.playback().song.value, "1");
+        h.publish(PlaybackState::Failed);
+        QTest::qWait(30);
+        QCOMPARE(h.player.playback().song.value, "1");
+        for (const auto& c : std::as_const(h.all))
+            if (const auto* p = std::get_if<TogetherPlay>(&c.request.action))
+                QVERIFY(p->action != TogetherPlayAction::Goto);
+        QVERIFY(h.count(TogetherKind::Play) <= reports + 1);
+        // Out of the room it is skipped again.
+        h.together.leave();
+        QVERIFY(h.player.resume());
+        h.publish(PlaybackState::Failed);
+        QTRY_COMPARE(h.player.playback().song.value, "2");
     }
     void correctsThePosition()
     {

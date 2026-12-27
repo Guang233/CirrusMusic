@@ -148,7 +148,7 @@ void ListeningSession::reset()
         refreshCursors();
 }
 bool ListeningSession::begin(PlaybackQueue candidate, TransportIntent intent, AudioQuality quality,
-                             bool automatic, bool fm)
+                             bool automatic, bool fm, OnFailure onFailure)
 {
     Q_ASSERT(QThread::currentThread() == thread());
     const auto entry = candidate.current();
@@ -172,12 +172,13 @@ bool ListeningSession::begin(PlaybackQueue candidate, TransportIntent intent, Au
         log::warn(lcPlayback, "queue.begin_refused", {{"reason", "command"}, {"command", id}});
         return false;
     }
-    commit(std::move(candidate), intent, quality, automatic, fm, sourceSession, revision);
+    commit(std::move(candidate), intent, quality, automatic, fm, sourceSession, revision,
+           onFailure);
     return true;
 }
 void ListeningSession::commit(PlaybackQueue candidate, TransportIntent intent, AudioQuality quality,
                               bool automatic, bool fm, SessionSnapshot sourceSession,
-                              quint64 revision)
+                              quint64 revision, OnFailure onFailure)
 {
     const auto entry = candidate.current();
     m_preload.reset();
@@ -212,6 +213,7 @@ void ListeningSession::commit(PlaybackQueue candidate, TransportIntent intent, A
     m_quality = quality;
     m_intent = intent;
     m_auto = automatic;
+    m_onFailure = onFailure;
     m_terminalHandled = false;
     if (!automatic || fm)
         m_autoVisited.clear();
@@ -356,7 +358,7 @@ bool ListeningSession::append(const QList<SongId>& songs, bool playNext, const P
     emit queueChanged(m_queue.snapshot());
     return true;
 }
-bool ListeningSession::select(QUuid entry)
+bool ListeningSession::select(QUuid entry, bool skipFailed)
 {
     log::info(lcPlayback, "queue.select", {"entry", entry});
     if (m_mode == ListeningMode::PersonalFm) // one of its songs so far
@@ -367,7 +369,7 @@ bool ListeningSession::select(QUuid entry)
     return candidate.select(entry) &&
            begin(std::move(candidate),
                  m_intent == TransportIntent::Pause ? m_intent : TransportIntent::Play, m_quality,
-                 false);
+                 false, false, skipFailed ? OnFailure::SkipUnplayable : OnFailure::Stay);
 }
 bool ListeningSession::next()
 {
@@ -423,7 +425,7 @@ bool ListeningSession::previous()
     return candidate.previous() &&
            begin(std::move(candidate),
                  m_intent == TransportIntent::Pause ? m_intent : TransportIntent::Play, m_quality,
-                 false);
+                 false, false, OnFailure::Stay); // as select(entry, false)
 }
 bool ListeningSession::remove(QUuid entry)
 {
@@ -709,7 +711,7 @@ void ListeningSession::receive(PlaybackSnapshot snapshot)
     const bool end = snapshot.state == PlaybackState::Ended;
     if (!end && snapshot.state != PlaybackState::Failed)
         return;
-    if (!end && !m_auto) {
+    if (!end && !skipsFailure()) {
         m_terminalHandled = true;
         return;
     }
@@ -780,7 +782,8 @@ void ListeningSession::adoptAdvance()
     const auto revision = ++m_revision;
     m_history.finish(ListeningEnd::Ended); // the last song played to its end
     m_autoVisited.clear();                 // as advance() after a natural end
-    commit(std::move(preload.queue), m_intent, m_quality, true, fm, m_backend.snapshot(), revision);
+    commit(std::move(preload.queue), m_intent, m_quality, true, fm, m_backend.snapshot(), revision,
+           OnFailure::SkipAny);
     // Playing now, so taken from the supply: only after the commit, as the supply's
     // observers (this session too) see the new load. Unless its first changed meanwhile:
     // that one hasn't played.
@@ -792,22 +795,44 @@ void ListeningSession::adoptAdvance()
             log::warn(lcPlayback, "fm.preload_mismatch");
     }
 }
+bool ListeningSession::skipsFailure() const
+{
+    if (m_mode == ListeningMode::PersonalFm)
+        return m_auto; // a song the user asked for stays, for a retry
+    if (!m_skipFailed || m_onFailure == OnFailure::Stay)
+        return false;
+    return m_onFailure == OnFailure::SkipAny ||
+           (!m_inRoom && m_intent == TransportIntent::Play && m_playback.failure &&
+            songUnplayable(m_playback.failure->error));
+}
 void ListeningSession::advance(bool naturalEnd)
 {
     // After an end (natural) or a failure (skips at most 5 entries in a row).
+    const bool failed = !naturalEnd;
+    if (failed)
+        m_autoVisited.insert(m_queue.snapshot().active); // one the user picked isn't in it yet
     log::debug(lcPlayback, "queue.advance",
                {{"natural", naturalEnd}, {"skipped", m_autoVisited.size()}});
     if (naturalEnd)
         m_autoVisited.clear();
+    const auto giveUp = [this] {
+        const bool skipped = m_autoVisited.size() > 1;
+        emit advanceStopped(true);
+        if (skipped)
+            emit failureSkipped(true);
+    };
     const auto count = m_queue.snapshot().entries.size();
     if (m_autoVisited.size() >= qMin<qsizetype>(count, 5)) {
-        emit advanceStopped(true);
+        giveUp();
         return;
     }
     auto candidate = m_queue;
     for (qsizetype i = 0; i < count; ++i) {
         if (!candidate.next(naturalEnd, !naturalEnd)) {
-            emit advanceStopped(!naturalEnd);
+            if (naturalEnd)
+                emit advanceStopped(false);
+            else
+                giveUp();
             return;
         }
         naturalEnd = false;
@@ -815,10 +840,12 @@ void ListeningSession::advance(bool naturalEnd)
             continue;
         if (!begin(std::move(candidate),
                    m_intent == TransportIntent::Pause ? m_intent : TransportIntent::Play, m_quality,
-                   true))
-            emit advanceStopped(true);
+                   true, false, failed ? m_onFailure : OnFailure::SkipAny))
+            giveUp();
+        else if (failed)
+            emit failureSkipped(false);
         return;
     }
-    emit advanceStopped(true);
+    giveUp();
 }
 } // namespace cirrus::application

@@ -353,6 +353,7 @@ void TogetherSession::activate()
     if (m_state != State::Starting)
         return;
     m_state = State::Active;
+    m_player.setInRoom(true);
     m_lastOk = now();
     log::info(lcTogether, "together.active",
               {{"join", m_joining},
@@ -483,6 +484,7 @@ void TogetherSession::heartbeat()
 
 void TogetherSession::stopAll()
 {
+    m_player.setInRoom(false);
     for (auto* t : {&m_pollTimer, &m_statusTimer, &m_beatTimer, &m_reportTimer, &m_replaceTimer})
         t->stop();
     for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
