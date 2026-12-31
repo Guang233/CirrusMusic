@@ -111,6 +111,9 @@ class AudioOutput final : public QObject
     [[nodiscard]] bool fading() const { return m_fading.load(std::memory_order_relaxed); }
     void suspend();
     void resume();
+#ifdef Q_OS_WIN
+    void recoverStoppedSink();
+#endif
 
   signals:
     // The default device changed or ours went away; the engine reopens and restarts.
@@ -119,12 +122,16 @@ class AudioOutput final : public QObject
   private:
     class SinkThread;
 
+    void startSink(const QAudioFormat& format);
     void consume(QSpan<float> out);
     void devicesChanged();
 
     QMediaDevices* m_devices = nullptr;
     std::unique_ptr<SinkThread> m_sinkThread; // where m_sink lives, see there
     std::unique_ptr<QAudioSink> m_sink;
+#ifdef Q_OS_WIN
+    bool m_recoveryAttempted = false;
+#endif
     QAudioDevice m_device;
     int m_rate = 0;
     std::unique_ptr<AudioRing> m_ring;
