@@ -3,49 +3,57 @@ import QtQuick
 import Cirrus.Theme
 import Cirrus.Presentation
 
-// Interpolate between adjacent bands so the bars stay slim across a full window.
-// The measured levels still land on individual bars, from bass on the left to treble.
+// Animate only measured bands. Interpolating their moving values keeps the extra
+// bars in sync without running a separate animation for every rectangle.
 Item {
     id: root
 
     required property color tint
-    readonly property int bands: visible ? App.player.spectrum.length : 0
-    readonly property int stepsPerBand: 4
+    readonly property real stepsPerBand: 4.5
     readonly property real step: width / Math.max(1, bars.count)
 
     enabled: false
     visible: App.player.spectrumEnabled && App.player.status === Playback.Playing
     Accessible.ignored: true
 
+    component Band: Item {
+        id: band
+        required property int index
+        readonly property real value: motion.value
+
+        Spring {
+            id: motion
+            target: band.index >= 0 && band.index < App.player.spectrum.length
+                    ? App.player.spectrum[band.index] : 0
+            spec: Theme.motion.fastEffects
+        }
+    }
+
+    Repeater {
+        id: bands
+        model: root.visible ? App.player.spectrum.length : 0
+        Band {}
+    }
+
     Repeater {
         id: bars
-        model: root.bands > 0 ? (root.bands - 1) * root.stepsPerBand + 1 : 0
+        model: bands.count > 0 ? Math.round((bands.count - 1) * root.stepsPerBand) + 1 : 0
 
         Rectangle {
-            id: bar
             required property int index
-            readonly property real band: index / root.stepsPerBand
+            readonly property real position: index * (bands.count - 1) / Math.max(1, bars.count - 1)
+            readonly property Band lower: bands.itemAt(Math.floor(position)) as Band
+            readonly property Band upper: bands.itemAt(Math.ceil(position)) as Band
+            readonly property real level: lower && upper
+                ? Theme.motion.lerp(lower.value, upper.value, position - Math.floor(position)) : 0
             anchors.bottom: parent.bottom
             x: (index + 0.5) * root.step - width / 2
             width: root.step * 0.6
-            height: root.height * level.value
+            height: root.height * level
             topLeftRadius: Math.min(width, height) / 2
             topRightRadius: topLeftRadius
             color: root.tint
-            opacity: 0.16 + 0.2 * level.value
-
-            Spring {
-                id: level
-                target: {
-                    const levels = App.player.spectrum;
-                    const i = Math.floor(bar.band);
-                    if (i >= levels.length)
-                        return 0;
-                    const next = Math.min(i + 1, levels.length - 1);
-                    return Theme.motion.lerp(levels[i], levels[next], bar.band - i);
-                }
-                spec: Theme.motion.fastEffects
-            }
+            opacity: 0.16 + 0.2 * level
         }
     }
 }

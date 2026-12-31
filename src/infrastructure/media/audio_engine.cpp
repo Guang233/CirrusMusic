@@ -865,7 +865,8 @@ void AudioEngine::tick()
         if (!m_active || token != m_token)
             return;
     } else if (m_playing && m_output->spectrumEnabled()) {
-        // A buffering or seeking output has no position event to carry silence.
+        // Don't carry a pre-stall transient into the first advancing tick either.
+        m_output->resetSpectrum();
         send({token, Kind::OutputIdle});
         if (!m_active || token != m_token)
             return;

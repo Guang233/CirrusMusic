@@ -134,7 +134,6 @@ class BackendPlayback : public QObject, public PlaybackSource
         QList<bool> voices;        // per key: a podcast voice
     };
     void applyVolume();
-    void applySpectrum();
     void applyNormalization();
     void applyTransition();
     // `voices` (per key, or none): which keys are podcast voices (in m_voices or

@@ -274,13 +274,11 @@ BackendPlayback::BackendPlayback(runtime::BackendRuntime& runtime, CatalogSource
     connect(&runtime.facade(), &application::BackendFacade::sessionChanged, this,
             [this](const domain::SessionSnapshot&) {
                 applyVolume(); // set before the backend could take it (startup)
-                applySpectrum();
                 applyNormalization();
                 applyTransition();
                 update();
             });
     connect(&runtime.facade(), &application::BackendFacade::stateChanged, this, [this] {
-        applySpectrum();
         applyNormalization();
         applyTransition();
         update();
@@ -421,7 +419,8 @@ void BackendPlayback::update()
 
     // The clock: the session's base when it moved, else where ours is now.
     next.rate = next.status == playback::Playing ? 1 : 0;
-    if (newLoad || play.positionRevision != m_positionRevision) {
+    const bool newPosition = newLoad || play.positionRevision != m_positionRevision;
+    if (newPosition) {
         next.positionMs = play.positionMs;
         next.positionAt = newLoad ? now : session.positionObservedAtMs().value_or(now);
     } else {
@@ -470,13 +469,16 @@ void BackendPlayback::update()
         const bool playing = play.state == PlaybackState::Playing &&
                              play.intent == domain::TransportIntent::Play;
         const auto levels = playing ? play.spectrum : domain::PlaybackSpectrum{};
-        if (levels != m_spectrum) {
+        // Queue or metadata changes must not resurrect a cached frame on reopening.
+        if (levels != m_spectrum && (newPosition || levels == domain::PlaybackSpectrum{})) {
             m_spectrum = levels;
             QList<qreal> values;
-            values.reserve(qsizetype(levels.size()));
-            for (const auto level : levels)
-                values.append(level / 255.0);
-            m_spectrumHandler(std::move(values));
+            if (playing) {
+                values.reserve(qsizetype(levels.size()));
+                for (const auto level : levels)
+                    values.append(level / 255.0);
+            }
+            m_spectrumHandler(std::move(values)); // empty on pause: retire the springs too
         }
     }
 }
@@ -1281,13 +1283,8 @@ void BackendPlayback::setSpectrumHandler(SpectrumHandler handler)
 {
     m_spectrumHandler = std::move(handler);
     m_spectrum = {};
-    applySpectrum();
-}
-
-void BackendPlayback::applySpectrum()
-{
     if (m_facade)
-        static_cast<void>(m_facade->setPlaybackSpectrumEnabled(bool(m_spectrumHandler)));
+        m_facade->setPlaybackSpectrumEnabled(bool(m_spectrumHandler));
 }
 
 void BackendPlayback::applyVolume()

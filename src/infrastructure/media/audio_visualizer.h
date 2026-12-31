@@ -8,8 +8,9 @@
 
 namespace cirrus::media
 {
-// Single writer (the sink callback), single reader (the engine's tick). One block each
-// and one in transit: a slow reader misses frames but can never hold up the writer.
+// Single writer (the sink callback), single reader (the engine's tick). Each owns one
+// private block. Exchanging indices with the ring hands off complete windows without
+// copying them again or waiting for the reader, even if the writer laps it.
 class AudioVisualizer final
 {
   public:
@@ -30,17 +31,24 @@ class AudioVisualizer final
   private:
     struct Block {
         unsigned generation = 0;
+        unsigned sequence = 0;
         std::vector<float> samples;
     };
-    std::array<Block, 3> m_blocks;
-    static constexpr unsigned kFresh = 4; // above the two bits of the block index
-    std::atomic<unsigned> m_middle{1};
+    using Peaks = std::array<float, std::tuple_size_v<domain::PlaybackSpectrum>>;
+    void accumulate(const Block& block, Peaks& peaks);
+
+    // A 100 ms tick normally spans two or three windows. Keep room for timer jitter.
+    static constexpr unsigned kHistory = 4;
+    std::array<Block, kHistory + 2> m_blocks;
+    std::array<std::atomic<unsigned>, kHistory> m_slots;
+    std::atomic<unsigned> m_published{0};
     std::atomic<unsigned> m_generation{0};
     // Writer only.
-    unsigned m_write = 0;
+    unsigned m_write = kHistory;
     qsizetype m_filled = 0;
     // Reader only.
-    unsigned m_read = 2;
+    unsigned m_read = kHistory + 1;
+    unsigned m_taken = 0;
     unsigned m_serial = 0;
     automix::Spectrum m_fft;
     std::vector<float> m_frame, m_power;

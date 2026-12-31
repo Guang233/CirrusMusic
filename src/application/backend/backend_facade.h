@@ -303,7 +303,9 @@ class BackendFacade final : public QObject
     [[nodiscard]] quint64 stopPlayback();
     [[nodiscard]] quint64 seekPlayback(qint64 positionMs);
     [[nodiscard]] quint64 setPlaybackVolume(float linear);
-    [[nodiscard]] quint64 setPlaybackSpectrumEnabled(bool on);
+    // A subscription, not a one-shot command. Keep the latest request across startup,
+    // session changes and a full command mailbox.
+    void setPlaybackSpectrumEnabled(bool on);
     // Volume normalization (docs/tasks/audio-engine.md §6.5), a setting: like the volume
     // it needs no load and outlives one.
     [[nodiscard]] quint64 setPlaybackNormalization(bool on);
@@ -407,6 +409,15 @@ class BackendFacade final : public QObject
                       domain::CacheRetention retention = {});
     quint64 submitPlayback(PlaybackCommand command);
     void invalidatePlayback();
+    void flushSpectrum();
+    struct SpectrumSubscription {
+        bool wanted = false;
+        bool applied = false;
+        bool sent = false;
+        quint64 command = 0;
+        domain::SessionToken context;
+    } m_spectrum;
+    quint64 m_spectrumBarrier = 0; // latest pause/resume awaiting its worker acknowledgement
     domain::PlaybackSnapshot m_playback;
     quint64 m_playbackGeneration = 0;
     quint64 m_preloadGeneration = 0; // the preloaded song's, adopted when it starts

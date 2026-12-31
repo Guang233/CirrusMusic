@@ -78,6 +78,29 @@ class AudioVisualizerTest : public QObject
         QCOMPARE(strongest(tap.take()), 20); // newest complete block, no backlog
     }
 
+    void shortTransientsSurviveUntilTheNextTick()
+    {
+        AudioVisualizer tap(kRate);
+        tap.setEnabled(true);
+        const auto bass = tone(140.625, 1, 0);
+        const auto high = tone(6750, 0, 1);
+        const auto silence = tone(0, 0, 0);
+        // At 48 kHz three complete windows can land between consecutive ticks.
+        tap.add(tap.generation(), bass.data(), kFrames);
+        tap.add(tap.generation(), high.data(), kFrames);
+        tap.add(tap.generation(), silence.data(), kFrames);
+        const auto peaks = tap.take();
+        QVERIFY(*std::max_element(peaks.begin(), peaks.begin() + 6) >= 254);
+        QVERIFY(peaks[20] >= 254);
+        tap.add(tap.generation(), silence.data(), kFrames);
+        QVERIFY(tap.take() == PlaybackSpectrum{});
+
+        tap.add(tap.generation(), high.data(), kFrames);
+        tap.setEnabled(true);
+        tap.add(tap.generation(), silence.data(), kFrames);
+        QVERIFY(tap.take() == PlaybackSpectrum{}); // no peaks across a generation change
+    }
+
     void resetRetiresPendingPartialAndInFlightAudio()
     {
         AudioVisualizer tap(kRate);
