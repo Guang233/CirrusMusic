@@ -404,6 +404,8 @@ add_library(cirrus_media STATIC
     infrastructure/media/audio_file_tags.cpp
     infrastructure/media/audio_output.h
     infrastructure/media/audio_output.cpp
+    infrastructure/media/audio_visualizer.h
+    infrastructure/media/audio_visualizer.cpp
     infrastructure/media/audio_engine.h
     infrastructure/media/audio_engine.cpp
     # Transitions between tracks (docs/tasks/automix.md).

@@ -74,6 +74,7 @@ class BackendPlayback : public QObject, public PlaybackSource
     void playNow(const QString& key, bool voice, const PlayOrigin& origin = {}) override;
     void clearQueue() override;
     void setVolume(double volume) override;
+    void setSpectrumHandler(SpectrumHandler handler) override;
     void setNormalization(bool on) override;
     void setTransition(int mode, int crossfadeSeconds) override;
     void setSkipUnplayable(bool on) override;
@@ -185,6 +186,8 @@ class BackendPlayback : public QObject, public PlaybackSource
     QString m_originsAccount;  // whose m_origins are
     bool m_originsLoaded = false;
     std::function<void()> m_changed;
+    SpectrumHandler m_spectrumHandler;
+    domain::PlaybackSpectrum m_spectrum{};
     PlaybackSnapshot m_state;
     QList<QUuid> m_entries; // the snapshot's queue as entry ids (Queue mode)
     domain::LoadToken m_load;
