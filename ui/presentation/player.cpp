@@ -7,6 +7,7 @@
 #include "sources.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace cirrus::ui
 {
@@ -38,6 +39,24 @@ Player::Player(PlaybackSource* source, AppSettings* settings, QObject* parent)
                 [this] { m_source->setSkipUnplayable(m_settings->skipUnplayable()); });
     }
     update();
+}
+
+void Player::setSpectrumEnabled(bool enabled)
+{
+    if (!m_source || m_spectrumEnabled == enabled)
+        return;
+    m_spectrumEnabled = enabled;
+    if (enabled) {
+        m_source->setSpectrumHandler([this](QList<qreal> levels) {
+            m_spectrum = std::move(levels);
+            emit spectrumChanged();
+        });
+    } else {
+        m_source->setSpectrumHandler({});
+        m_spectrum.clear();
+        emit spectrumChanged();
+    }
+    emit spectrumEnabledChanged();
 }
 
 void Player::applyModes()

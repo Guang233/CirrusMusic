@@ -133,6 +133,7 @@ enum class PlaybackAction {
     Volume,
     Preload,
     Normalize,
+    Spectrum,
     Transition,
     Vocals
 };
@@ -145,6 +146,7 @@ struct PlaybackCommand {
     qint64 positionMs = 0;
     float volume = 0.5f;
     bool normalize = false; // Normalize: volume normalization on or off
+    bool spectrumEnabled = false;
     // Transition: how one track goes into the next, and the Crossfade mode's length.
     domain::TransitionMode transition = domain::TransitionMode::Smart;
     qint64 crossfadeMs = 6000;
@@ -301,6 +303,7 @@ class BackendFacade final : public QObject
     [[nodiscard]] quint64 stopPlayback();
     [[nodiscard]] quint64 seekPlayback(qint64 positionMs);
     [[nodiscard]] quint64 setPlaybackVolume(float linear);
+    [[nodiscard]] quint64 setPlaybackSpectrumEnabled(bool on);
     // Volume normalization (docs/tasks/audio-engine.md §6.5), a setting: like the volume
     // it needs no load and outlives one.
     [[nodiscard]] quint64 setPlaybackNormalization(bool on);

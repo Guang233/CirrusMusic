@@ -274,11 +274,13 @@ BackendPlayback::BackendPlayback(runtime::BackendRuntime& runtime, CatalogSource
     connect(&runtime.facade(), &application::BackendFacade::sessionChanged, this,
             [this](const domain::SessionSnapshot&) {
                 applyVolume(); // set before the backend could take it (startup)
+                applySpectrum();
                 applyNormalization();
                 applyTransition();
                 update();
             });
     connect(&runtime.facade(), &application::BackendFacade::stateChanged, this, [this] {
+        applySpectrum();
         applyNormalization();
         applyTransition();
         update();
@@ -461,6 +463,22 @@ void BackendPlayback::update()
     m_state = std::move(next);
     if (changed)
         notify();
+
+    // The clock filters regular position updates. Notify just the bars on those ticks,
+    // without making every binding to Player (or the queue) wake up.
+    if (m_spectrumHandler) {
+        const bool playing = play.state == PlaybackState::Playing &&
+                             play.intent == domain::TransportIntent::Play;
+        const auto levels = playing ? play.spectrum : domain::PlaybackSpectrum{};
+        if (levels != m_spectrum) {
+            m_spectrum = levels;
+            QList<qreal> values;
+            values.reserve(qsizetype(levels.size()));
+            for (const auto level : levels)
+                values.append(level / 255.0);
+            m_spectrumHandler(std::move(values));
+        }
+    }
 }
 
 SongInfo BackendPlayback::songInfo(const QString& key)
@@ -1257,6 +1275,19 @@ void BackendPlayback::move(int from, int to)
     }
     if (const QUuid entry = entryAt(from); !entry.isNull())
         m_session->move(entry, to);
+}
+
+void BackendPlayback::setSpectrumHandler(SpectrumHandler handler)
+{
+    m_spectrumHandler = std::move(handler);
+    m_spectrum = {};
+    applySpectrum();
+}
+
+void BackendPlayback::applySpectrum()
+{
+    if (m_facade)
+        static_cast<void>(m_facade->setPlaybackSpectrumEnabled(bool(m_spectrumHandler)));
 }
 
 void BackendPlayback::applyVolume()

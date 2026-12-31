@@ -184,10 +184,16 @@ bool AudioOutput::open()
 
 void AudioOutput::startSink(const QAudioFormat& format)
 {
+    m_visualizer = std::make_unique<AudioVisualizer>(m_rate);
+    resetSpectrum();
     m_sinkThread->call([&] {
         m_sink = std::make_unique<QAudioSink>(m_device, format);
         m_sink->setBufferFrameCount(m_rate / 50); // 20 ms
-        m_sink->start([this](QSpan<float> out) { consume(out); });
+        m_sink->start([this](QSpan<float> out) {
+            const auto generation = m_visualizer->generation();
+            consume(out);
+            m_visualizer->add(generation, out.data(), out.size() / 2);
+        });
     });
 }
 
@@ -279,10 +285,28 @@ void AudioOutput::setPlaying(bool playing)
 {
     if (playing)
         m_silent.store(false, std::memory_order_relaxed);
-    m_playing.store(playing, std::memory_order_release);
+    if (m_playing.exchange(playing, std::memory_order_release) != playing)
+        resetSpectrum();
 }
 
-void AudioOutput::setGain(float linear) { m_target.store(linear, std::memory_order_relaxed); }
+void AudioOutput::setGain(float linear)
+{
+    if ((m_target.exchange(linear, std::memory_order_relaxed) == 0) != (linear == 0))
+        resetSpectrum();
+}
+
+void AudioOutput::setSpectrumEnabled(bool on)
+{
+    m_spectrumEnabled = on;
+    resetSpectrum();
+}
+
+void AudioOutput::resetSpectrum()
+{
+    if (m_visualizer)
+        m_visualizer->setEnabled(m_spectrumEnabled && m_playing.load(std::memory_order_relaxed) &&
+                                 m_target.load(std::memory_order_relaxed) > 0);
+}
 
 void AudioOutput::consume(QSpan<float> out)
 {

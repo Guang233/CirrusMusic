@@ -292,6 +292,10 @@ class PlaybackSource
     // Called after the snapshot changed, never synchronously from a command.
     virtual void setChangedHandler(std::function<void()> changed) = 0;
 
+    // Output levels from low to high (0..1). An empty handler stops sampling.
+    using SpectrumHandler = std::function<void(QList<qreal>)>;
+    virtual void setSpectrumHandler(SpectrumHandler handler) { Q_UNUSED(handler); }
+
     // Replaces the queue with `keys` and plays the one at `index`; `origin` is where
     // they come from (the listening reports).
     virtual void playSongs(const QStringList& keys, int index, const PlayOrigin& origin = {}) = 0;
