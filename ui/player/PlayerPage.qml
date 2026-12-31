@@ -584,6 +584,18 @@ FocusScope {
             width: page.width
             height: page.height
 
+            // One spectrum behind both styles, independent of the cover and lyrics layout.
+            PlayerSpectrum {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: page.appWindow.cornerRadius
+                anchors.rightMargin: page.appWindow.cornerRadius
+                height: Math.min(64, page.height * 0.08)
+                tint: colors.content
+                opacity: page.late
+            }
+
             // Pointer movement anywhere shows the controls again.
             HoverHandler {
                 onPointChanged: {
@@ -605,11 +617,6 @@ FocusScope {
                     anchors.fill: parent
                     colors: colors
                     opacity: page.flying ? 0 : 1
-                }
-                PlayerSpectrum {
-                    anchors.topMargin: 5
-                    tint: colors.content
-                    opacity: page.flying ? 0 : page.late
                 }
             }
 
@@ -1148,14 +1155,12 @@ FocusScope {
         id: clock
         active: page.visible
     }
-    // Only the full-size cover has room for the spectrum. Closing the page or hiding
-    // the window also stops the audio tap, not just the animation.
+    // Closing the page or hiding the window stops the audio tap, not just the animation.
     Binding {
         target: App.player
         property: "spectrumEnabled"
         value: page.opened && page.visible && !page.reduced && page.appWindow.visible
                && page.appWindow.visibility !== Window.Minimized
-               && (page.expressiveItem ? !page.expressiveItem.lyricsOnly : page.view === 0 || page.wide)
     }
     Binding {
         target: App.lyrics

@@ -77,11 +77,6 @@ Item {
                 Component.onCompleted: snapTo(target)
             }
         }
-        PlayerSpectrum {
-            anchors.topMargin: 7
-            tint: root.tones.ink
-            opacity: root.flying ? 0 : swap.fade
-        }
     }
 
     Text {
