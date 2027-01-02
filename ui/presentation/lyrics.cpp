@@ -150,6 +150,19 @@ QHash<int, QByteArray> LyricLinesModel::roleNames() const
             {GapMsRole, "gapMs"}};
 }
 
+QVariantMap LyricLinesModel::lineAt(int index) const
+{
+    if (index < 0 || index >= m_lines.size())
+        return {};
+    const ShownLine& line = m_lines[index];
+    return {{QStringLiteral("startMs"), line.startMs},
+            {QStringLiteral("endMs"), line.endMs},
+            {QStringLiteral("text"), line.text},
+            {QStringLiteral("translation"), line.translation},
+            {QStringLiteral("romanization"), line.romanization},
+            {QStringLiteral("words"), wordsVariant(line)}};
+}
+
 void LyricLinesModel::reset(QList<ShownLine> lines)
 {
     const bool countChanges = lines.size() != m_lines.size();

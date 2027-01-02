@@ -44,11 +44,13 @@ Item {
     readonly property bool modeOn: !hiddenButtons.includes("mode")
     readonly property bool volumeOn: !hiddenButtons.includes("volume")
     readonly property bool queueOn: !hiddenButtons.includes("queue")
+    readonly property bool lyricsOn: !hiddenButtons.includes("lyrics")
     readonly property bool commentsOn: !hiddenButtons.includes("comments")
     readonly property real buttonRoom: 40
     readonly property real savedMedium: ((likeOn ? 0 : 1) + (commentsOn ? 0 : 1)) * buttonRoom
     readonly property real savedWide: savedMedium
-                                      + ((modeOn ? 0 : 1) + (volumeOn ? 0 : 1) + (queueOn ? 0 : 1))
+                                      + ((modeOn ? 0 : 1) + (volumeOn ? 0 : 1)
+                                         + (queueOn ? 0 : 1) + (lyricsOn ? 0 : 1))
                                       * buttonRoom
     readonly property int tier: barWidth >= 880 - savedWide ? 2
                               : barWidth >= 620 - savedMedium ? 1 : 0
@@ -453,6 +455,14 @@ Item {
                     glyph: Symbols.queue_music
                     text: qsTr("播放队列")
                     onClicked: root.queueRequested()
+                }
+                IconButton {
+                    visible: root.showExtras && root.lyricsOn
+                    tint: root.content
+                    glyph: Symbols.lyrics
+                    iconFill: App.settings.desktopLyrics ? 1 : 0
+                    text: App.settings.desktopLyrics ? qsTr("关闭桌面歌词") : qsTr("开启桌面歌词")
+                    onClicked: App.settings.desktopLyrics = !App.settings.desktopLyrics
                 }
                 IconButton {
                     visible: root.hasComments

@@ -313,4 +313,14 @@ AppWindow {
         id: closeDialog
         onChosen: action => action === 1 ? window.hideToTray() : Desktop.quit()
     }
+
+    DesktopLyricsWindow {
+        id: desktopLyricsWindow
+        onSettingsRequested: {
+            window.showFromTray();
+            if (player.opened)
+                player.close();
+            shell.openSettings();
+        }
+    }
 }
