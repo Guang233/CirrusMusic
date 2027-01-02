@@ -24,6 +24,9 @@ Menu {
             id: "queue",
             text: qsTr("播放队列")
         }, {
+            id: "lyrics",
+            text: qsTr("桌面歌词")
+        }, {
             id: "comments",
             text: qsTr("评论")
         }]

@@ -40,6 +40,8 @@ class Tray : public QObject
     QAction* m_playPause;
     QAction* m_previous;
     QAction* m_next;
+    QAction* m_desktopLyrics;
+    QAction* m_desktopLyricsLock;
 };
 
 } // namespace cirrus::ui

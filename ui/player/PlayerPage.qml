@@ -831,6 +831,14 @@ FocusScope {
                             onClicked: page.setView(page.view === 1 ? 0 : 1)
                         }
                         PlayerButton {
+                            checkable: true
+                            checked: App.settings.desktopLyrics
+                            color: colors.content
+                            glyph: Symbols.desktop_windows
+                            text: App.settings.desktopLyrics ? qsTr("关闭桌面歌词") : qsTr("桌面歌词")
+                            onClicked: App.settings.desktopLyrics = !App.settings.desktopLyrics
+                        }
+                        PlayerButton {
                             id: queueButton
                             checkable: true
                             checked: page.sheet === 1

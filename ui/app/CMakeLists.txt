@@ -93,9 +93,14 @@ qt_add_qml_module(appCirrusMusic
         CloseDialog.qml
         TogetherDialog.qml
         DateTile.qml
+        DesktopLyricsWindow.qml
     SOURCES
         desktop.h
         desktop.cpp
+        desktop_lyrics_helper.h
+        desktop_lyrics_helper.cpp
+        desktop_lyrics_item.h
+        desktop_lyrics_item.cpp
     RESOURCES
         icons/cirrus-16.png
         icons/cirrus-24.png

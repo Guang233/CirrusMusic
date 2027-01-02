@@ -72,6 +72,7 @@ class LyricLinesModel : public QAbstractListModel
 
     void reset(QList<ShownLine> lines);
     [[nodiscard]] const QList<ShownLine>& lines() const { return m_lines; }
+    Q_INVOKABLE QVariantMap lineAt(int index) const;
 
   signals:
     void countChanged();

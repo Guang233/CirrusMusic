@@ -123,6 +123,52 @@ class AppSettings : public QObject
     CIRRUS_SETTING(bool, showTranslation, setShowTranslation, "lyrics/showTranslation", true)
     CIRRUS_SETTING(bool, showRomanization, setShowRomanization, "lyrics/showRomanization", true)
 
+    // Desktop lyrics overlay (ui/app/DesktopLyricsWindow.qml).
+    CIRRUS_SETTING(bool, desktopLyrics, setDesktopLyrics, "desktopLyrics/enabled", false)
+    CIRRUS_SETTING(bool, desktopLyricsLocked, setDesktopLyricsLocked, "desktopLyrics/locked", false)
+    CIRRUS_SETTING(int, desktopLyricsX, setDesktopLyricsX, "desktopLyrics/x", -1)
+    CIRRUS_SETTING(int, desktopLyricsY, setDesktopLyricsY, "desktopLyrics/y", -1)
+    CIRRUS_SETTING(int, desktopLyricsWidth, setDesktopLyricsWidth, "desktopLyrics/width", 860)
+    CIRRUS_SETTING(bool, desktopLyricsAutoCenter, setDesktopLyricsAutoCenter,
+                   "desktopLyrics/autoCenter", true)
+    // 0 single line (+ translation), 1 dual lines (current + next).
+    CIRRUS_SETTING(int, desktopLyricsDisplayMode, setDesktopLyricsDisplayMode,
+                   "desktopLyrics/displayMode", 0)
+    CIRRUS_SETTING(int, desktopLyricsFontSize, setDesktopLyricsFontSize, "desktopLyrics/fontSize",
+                   36)
+    CIRRUS_SETTING(int, desktopLyricsSubFontSize, setDesktopLyricsSubFontSize,
+                   "desktopLyrics/subFontSize", 20)
+    // Empty means follow the UI font (Fonts.sans).
+    CIRRUS_SETTING(QString, desktopLyricsFontFamily, setDesktopLyricsFontFamily,
+                   "desktopLyrics/fontFamily", QString())
+    // Empty means follow the main desktop lyrics font.
+    CIRRUS_SETTING(QString, desktopLyricsSubFontFamily, setDesktopLyricsSubFontFamily,
+                   "desktopLyrics/subFontFamily", QString())
+    CIRRUS_SETTING(bool, desktopLyricsSubFollowHighlight, setDesktopLyricsSubFollowHighlight,
+                   "desktopLyrics/subFollowHighlight", true)
+    CIRRUS_SETTING(QColor, desktopLyricsSubColor, setDesktopLyricsSubColor,
+                   "desktopLyrics/subColor", QColor(0xFF, 0xFF, 0xFF))
+    CIRRUS_SETTING(double, desktopLyricsStrokeWidth, setDesktopLyricsStrokeWidth,
+                   "desktopLyrics/strokeWidth", 1.5)
+    // 0 classic dark outline, 1 matched dark outline, 2 soft shadow, 3 none.
+    CIRRUS_SETTING(int, desktopLyricsStrokeMode, setDesktopLyricsStrokeMode,
+                   "desktopLyrics/strokeMode", 0)
+    CIRRUS_SETTING(bool, desktopLyricsFollowCover, setDesktopLyricsFollowCover,
+                   "desktopLyrics/followCover", true)
+    CIRRUS_SETTING(QColor, desktopLyricsHighlightColor, setDesktopLyricsHighlightColor,
+                   "desktopLyrics/highlightColor", QColor(0xFF5A5F))
+    // 0 spring, 1 slide, 2 pop, 3 none.
+    CIRRUS_SETTING(int, desktopLyricsTransition, setDesktopLyricsTransition,
+                   "desktopLyrics/transition", 0)
+    CIRRUS_SETTING(bool, desktopLyricsBlurIn, setDesktopLyricsBlurIn, "desktopLyrics/blurIn", true)
+    CIRRUS_SETTING(bool, desktopLyricsSweepGlow, setDesktopLyricsSweepGlow,
+                   "desktopLyrics/sweepGlow", true)
+    CIRRUS_SETTING(bool, desktopLyricsWordFloat, setDesktopLyricsWordFloat,
+                   "desktopLyrics/wordFloat", true)
+    CIRRUS_SETTING(bool, desktopLyricsWordGlow, setDesktopLyricsWordGlow, "desktopLyrics/wordGlow",
+                   true)
+    CIRRUS_SETTING(bool, desktopLyricsGlow, setDesktopLyricsGlow, "desktopLyrics/glow", false)
+
     // The mini player's progress bar waves while playing (docs/ui/README.md §6.2).
     CIRRUS_SETTING(bool, miniWave, setMiniWave, "miniPlayer/wave", true)
     // The floating bar's buttons the user turned off (MiniPlayerButtonsMenu ids: like,

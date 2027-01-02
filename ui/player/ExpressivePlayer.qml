@@ -138,6 +138,15 @@ Item {
                     }
                 }
                 ViewToggle {
+                    checked: App.settings.desktopLyrics
+                    glyph: Symbols.desktop_windows
+                    text: App.settings.desktopLyrics ? qsTr("关闭桌面歌词") : qsTr("桌面歌词")
+                    onClicked: {
+                        checked = Qt.binding(() => App.settings.desktopLyrics);
+                        App.settings.desktopLyrics = !App.settings.desktopLyrics;
+                    }
+                }
+                ViewToggle {
                     id: queueToggle
                     checked: root.sheet === 1
                     glyph: Symbols.queue_music
